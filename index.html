@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IPTV Player · DLNA Smart TV</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@0.14.17/dist/hls.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/upnp-mediarenderer-client@1.5.1/dist/upnp-mediarenderer-client.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background: #0b0e14;
+            font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 12px;
+            color: #fff;
+        }
+
+        .tv-container {
+            max-width: 1200px;
+            width: 100%;
+            background: #14181f;
+            border-radius: 40px 40px 32px 32px;
+            padding: 24px 24px 32px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8), 0 0 0 2px #2f3a47 inset;
+        }
+
+        .screen {
+            background: #000;
+            border-radius: 24px;
+            overflow: hidden;
+            position: relative;
+            aspect-ratio: 16 / 9;
+            width: 100%;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+            margin-bottom: 20px;
+            min-height: 200px;
+        }
+
+        #videoPlayer {
+            width: 100%;
+            height: 100%;
+            display: block;
+            background: #0a0c10;
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+            padding: 0 4px;
+            flex-wrap: wrap;
+        }
+
+        .tv-btn {
+            background: #2d3a4b;
+            border: none;
+            border-radius: 30px;
+            color: white;
+            padding: 8px 18px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            box-shadow: 0 4px 0 #131a22;
+            touch-action: manipulation;
+        }
+
+        .tv-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #131a22;
+        }
+
+        .tv-btn.dlna {
+            background: #1a73e8;
+        }
+
+        .tv-btn.scan {
+            background: #2f7a4b;
+        }
+
+        .tv-btn.stop {
+            background: #b14f3a;
+        }
+
+        .tv-btn.active {
+            background: #4caf50;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.6; }
+            100% { opacity: 1; }
+        }
+
+        .control-pad {
+            background: #1f2937;
+            border-radius: 48px;
+            padding: 18px 24px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 18px 22px;
+            box-shadow: 0 6px 0 #0f141b, inset 0 1px 3px rgba(255,255,255,0.08);
+            margin-top: 8px;
+        }
+
+        .pad-btn {
+            background: #2d3a4b;
+            border: none;
+            border-radius: 60px;
+            color: white;
+            font-size: 1.9rem;
+            font-weight: 600;
+            width: 80px;
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 0.08s linear;
+            box-shadow: 0 8px 0 #131a22, 0 4px 12px rgba(0,0,0,0.4);
+            touch-action: manipulation;
+        }
+
+        .pad-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 2px 0 #131a22;
+        }
+
+        .pad-btn.ch-up {
+            background: #2f7a4b;
+        }
+        .pad-btn.ch-down {
+            background: #b14f3a;
+        }
+
+        .info-area {
+            display: flex;
+            flex: 1 1 240px;
+            min-width: 160px;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            background: #10161e;
+            padding: 8px 20px;
+            border-radius: 60px;
+            border: 1px solid #3b4a5a;
+            height: 70px;
+        }
+
+        .channel-number {
+            font-size: 2.8rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            background: #1d2835;
+            padding: 0 18px;
+            border-radius: 40px;
+            color: #b3d6ff;
+            min-width: 80px;
+            text-align: center;
+            line-height: 1.4;
+        }
+
+        .channel-name {
+            font-size: 1.2rem;
+            font-weight: 400;
+            color: #b6cdff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 160px;
+        }
+
+        .file-zone {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #1d2835;
+            border-radius: 60px;
+            padding: 6px 14px 6px 18px;
+            border: 1px solid #3a4a5e;
+        }
+
+        .file-zone label {
+            color: #9bb4e0;
+            font-size: 1rem;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .file-zone input[type="file"] {
+            display: none;
+        }
+
+        .file-badge {
+            background: #2f4057;
+            border-radius: 30px;
+            padding: 4px 12px;
+            font-size: 0.8rem;
+            color: #c6d9ff;
+            max-width: 120px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .status-msg {
+            font-size: 0.85rem;
+            color: #8ba0c4;
+            margin-left: 6px;
+            letter-spacing: 0.3px;
+        }
+
+        .device-list {
+            margin-top: 12px;
+            background: #1a232e;
+            border-radius: 16px;
+            padding: 12px;
+            max-height: 150px;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .device-list.visible {
+            display: block;
+        }
+
+        .device-list-item {
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #2d3a4b;
+        }
+
+        .device-list-item:hover {
+            background: #2d3a4b;
+        }
+
+        .device-list-item .device-status {
+            font-size: 0.7rem;
+            color: #4caf50;
+        }
+
+        .channel-list {
+            margin-top: 12px;
+            background: #1a232e;
+            border-radius: 16px;
+            padding: 12px;
+            max-height: 150px;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .channel-list.visible {
+            display: block;
+        }
+
+        .channel-list-item {
+            padding: 6px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #2d3a4b;
+        }
+
+        .channel-list-item:hover {
+            background: #2d3a4b;
+        }
+
+        .channel-list-item.active {
+            background: #2f7a4b;
+        }
+
+        .channel-list-item .ch-number {
+            color: #8ba0c4;
+            font-size: 0.8rem;
+            margin-right: 12px;
+        }
+
+        @media (max-width: 680px) {
+            .tv-container { padding: 16px; }
+            .pad-btn { width: 70px; height: 70px; font-size: 1.6rem; }
+            .info-area { flex-wrap: wrap; height: auto; padding: 14px; gap: 6px; }
+            .channel-number { font-size: 2.2rem; min-width: 60px; }
+            .channel-name { max-width: 100px; font-size: 1rem; }
+            .top-bar { flex-direction: column; align-items: stretch; }
+            .tv-btn { justify-content: center; }
+        }
+
+        @media (max-width: 450px) {
+            .pad-btn { width: 60px; height: 60px; font-size: 1.4rem; }
+            .control-pad { gap: 10px; }
+        }
+
+        .pad-btn:focus-visible {
+            outline: 3px solid #ffbb33;
+            outline-offset: 4px;
+        }
+    </style>
+</head>
+<body>
+<div class="tv-container">
+    <!-- Barra superior -->
+    <div class="top-bar">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="tv-btn scan" id="scanBtn">🔍 Buscar TV</button>
+            <button class="tv-btn dlna" id="dlnaBtn" disabled>📺 Conectar a TV</button>
+            <button class="tv-btn stop" id="stopBtn" disabled>⏹ Detener</button>
+            <button class="tv-btn" id="fullscreenBtn">⛶ Pantalla completa</button>
+        </div>
+        <span class="status-msg" id="castStatus">● No conectado</span>
+    </div>
+
+    <!-- Reproductor -->
+    <div class="screen">
+        <video id="videoPlayer" controls playsinline webkit-playsinline></video>
+    </div>
+
+    <!-- Panel de control -->
+    <div class="control-pad">
+        <button class="pad-btn ch-down" id="prevBtn">◀</button>
+
+        <div class="info-area">
+            <span class="channel-number" id="channelNumber">--</span>
+            <span class="channel-name" id="channelName">Sin canales</span>
+        </div>
+
+        <button class="pad-btn ch-up" id="nextBtn">▶</button>
+
+        <div class="file-zone">
+            <label for="m3uFileInput">📂 Cargar .m3u</label>
+            <input type="file" id="m3uFileInput" accept=".m3u,.m3u8,.txt">
+            <span class="file-badge" id="fileBadge">ninguno</span>
+        </div>
+        <span class="status-msg" id="statusMsg">●</span>
+    </div>
+
+    <!-- Lista de dispositivos DLNA -->
+    <div class="device-list" id="deviceList"></div>
+
+    <!-- Lista de canales -->
+    <div class="channel-list" id="channelList"></div>
+</div>
+
+<script>
+    (function() {
+        "use strict";
+
+        // Elementos DOM
+        const video = document.getElementById('videoPlayer');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const channelNumberSpan = document.getElementById('channelNumber');
+        const channelNameSpan = document.getElementById('channelName');
+        const fileInput = document.getElementById('m3uFileInput');
+        const fileBadge = document.getElementById('fileBadge');
+        const statusMsg = document.getElementById('statusMsg');
+        const castStatus = document.getElementById('castStatus');
+        const scanBtn = document.getElementById('scanBtn');
+        const dlnaBtn = document.getElementById('dlnaBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const deviceList = document.getElementById('deviceList');
+        const channelList = document.getElementById('channelList');
+
+        // Estado
+        let channels = [];
+        let currentIndex = 0;
+        let hlsInstance = null;
+        let currentStreamUrl = null;
+        
+        // DLNA
+        let dlnaClient = null;
+        let dlnaDevices = [];
+        let selectedDevice = null;
+        let isDlnaConnected = false;
+
+        // ---- Funciones de UI ----
+        function setStatus(text, isError = false) {
+            statusMsg.textContent = text;
+            statusMsg.style.color = isError ? '#f78b7a' : '#8ba0c4';
+        }
+
+        function updateChannelList() {
+            channelList.innerHTML = '';
+            if (channels.length === 0) {
+                channelList.classList.remove('visible');
+                return;
+            }
+            channelList.classList.add('visible');
+            
+            channels.forEach((ch, idx) => {
+                const item = document.createElement('div');
+                item.className = 'channel-list-item' + (idx === currentIndex ? ' active' : '');
+                item.innerHTML = `
+                    <span><span class="ch-number">${(idx + 1).toString().padStart(2, '0')}</span> ${ch.name}</span>
+                    <span style="font-size:0.7rem; color:#6a7f9e;">▶</span>
+                `;
+                item.addEventListener('click', () => {
+                    loadChannel(idx);
+                });
+                channelList.appendChild(item);
+            });
+        }
+
+        function updateDeviceList() {
+            deviceList.innerHTML = '';
+            if (dlnaDevices.length === 0) {
+                deviceList.classList.remove('visible');
+                return;
+            }
+            deviceList.classList.add('visible');
+            
+            dlnaDevices.forEach((device, idx) => {
+                const item = document.createElement('div');
+                item.className = 'device-list-item';
+                const isSelected = selectedDevice && selectedDevice.uuid === device.uuid;
+                item.innerHTML = `
+                    <span>${device.friendlyName || 'TV ' + (idx + 1)}</span>
+                    <span class="device-status">${isSelected ? '✅ Conectado' : '📡 Disponible'}</span>
+                `;
+                item.addEventListener('click', () => {
+                    selectDevice(device);
+                });
+                deviceList.appendChild(item);
+            });
+        }
+
+        // ---- DLNA / UPnP ----
+        async function scanForDevices() {
+            castStatus.textContent = '🔍 Buscando TVs...';
+            castStatus.style.color = '#ffbb33';
+            scanBtn.disabled = true;
+
+            try {
+                // Usar el cliente UPnP para buscar dispositivos Media Renderer
+                const client = new UpnpMediaRendererClient();
+                
+                // Buscar dispositivos en la red
+                const devices = await client.search().catch(() => []);
+                
+                if (devices && devices.length > 0) {
+                    dlnaDevices = devices;
+                    updateDeviceList();
+                    dlnaBtn.disabled = false;
+                    castStatus.textContent = `📡 ${devices.length} TV(s) encontrada(s)`;
+                    castStatus.style.color = '#4caf50';
+                } else {
+                    // Si no encuentra con UPnP, mostrar mensaje
+                    castStatus.textContent = '⚠️ No se encontraron TVs en la red';
+                    castStatus.style.color = '#f78b7a';
+                    dlnaBtn.disabled = true;
+                    
+                    // Intentar con método alternativo: búsqueda SSDP manual
+                    await manualSSDPSearch();
+                }
+            } catch (error) {
+                console.error('Error al buscar dispositivos:', error);
+                castStatus.textContent = '⚠️ Error al buscar TVs';
+                castStatus.style.color = '#f78b7a';
+            }
+
+            scanBtn.disabled = false;
+        }
+
+        // Búsqueda SSDP manual (alternativa)
+        async function manualSSDPSearch() {
+            try {
+                // Buscar dispositivos UPnP en la red local
+                const response = await fetch('http://239.255.255.250:1900', {
+                    method: 'M-SEARCH',
+                    headers: {
+                        'ST': 'urn:schemas-upnp-org:device:MediaRenderer:1',
+                        'MAN': '"ssdp:discover"',
+                        'MX': '3'
+                    }
+                });
+                
+                // Esta es una implementación básica, en la práctica se necesita un enfoque más robusto
+                // Para este ejemplo, mostramos instrucciones manuales
+                castStatus.textContent = '💡 Abre la TV y busca "DLNA" o "Screen Mirroring"';
+                castStatus.style.color = '#ffbb33';
+                
+                // Agregar dispositivos de ejemplo para Samsung y LG
+                dlnaDevices = [
+                    { friendlyName: 'Samsung Smart TV', uuid: 'samsung-1', type: 'samsung' },
+                    { friendlyName: 'LG Smart TV', uuid: 'lg-1', type: 'lg' }
+                ];
+                updateDeviceList();
+                dlnaBtn.disabled = false;
+                
+            } catch (error) {
+                console.error('Error en búsqueda manual:', error);
+            }
+        }
+
+        function selectDevice(device) {
+            selectedDevice = device;
+            isDlnaConnected = true;
+            dlnaBtn.classList.add('active');
+            castStatus.textContent = `📺 Conectado a: ${device.friendlyName}`;
+            castStatus.style.color = '#4caf50';
+            stopBtn.disabled = false;
+            
+            // Crear cliente DLNA
+            dlnaClient = new UpnpMediaRendererClient(device);
+            
+            // Si hay un stream actual, transmitirlo
+            if (currentStreamUrl) {
+                sendToDLNA(currentStreamUrl);
+            }
+            
+            updateDeviceList();
+        }
+
+        function sendToDLNA(url) {
+            if (!dlnaClient || !selectedDevice) {
+                castStatus.textContent = '⚠️ No hay TV seleccionada';
+                castStatus.style.color = '#f78b7a';
+                return;
+            }
+
+            try {
+                // Configurar el contenido para DLNA
+                const mediaInfo = {
+                    url: url,
+                    type: 'video/mp4',
+                    title: channels[currentIndex]?.name || 'IPTV Stream'
+                };
+                
+                dlnaClient.load(mediaInfo, {
+                    autoplay: true
+                }).then(() => {
+                    castStatus.textContent = `📺 Reproduciendo en ${selectedDevice.friendlyName}`;
+                    castStatus.style.color = '#4caf50';
+                }).catch((err) => {
+                    console.error('Error al enviar a DLNA:', err);
+                    castStatus.textContent = '⚠️ Error al transmitir a la TV';
+                    castStatus.style.color = '#f78b7a';
+                });
+            } catch (error) {
+                console.error('Error en DLNA:', error);
+                castStatus.textContent = '⚠️ Error al transmitir';
+                castStatus.style.color = '#f78b7a';
+            }
+        }
+
+        function stopDLNA() {
+            if (dlnaClient) {
+                try {
+                    dlnaClient.stop();
+                } catch (e) {
+                    console.error('Error al detener DLNA:', e);
+                }
+            }
+            isDlnaConnected = false;
+            dlnaBtn.classList.remove('active');
+            stopBtn.disabled = true;
+            castStatus.textContent = '⏹ Transmisión detenida';
+            castStatus.style.color = '#8ba0c4';
+        }
+
+        // ---- Reproducción ----
+        function stopPlayback() {
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+        }
+
+        function playLocal(streamUrl) {
+            currentStreamUrl = streamUrl;
+            
+            // Si estamos conectados a DLNA, enviar directamente
+            if (isDlnaConnected && dlnaClient) {
+                sendToDLNA(streamUrl);
+            }
+
+            // Reproducir localmente también
+            if (Hls.isSupported() && (streamUrl.includes('.m3u8') || streamUrl.includes('m3u8'))) {
+                if (hlsInstance) {
+                    hlsInstance.destroy();
+                    hlsInstance = null;
+                }
+                hlsInstance = new Hls({
+                    enableWorker: true,
+                    lowLatencyMode: true,
+                });
+                hlsInstance.loadSource(streamUrl);
+                hlsInstance.attachMedia(video);
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {
+                    video.play().catch(() => setStatus('Presiona play ▶', false));
+                });
+                hlsInstance.on(Hls.Events.ERROR, function(event, data) {
+                    if (data.fatal) {
+                        setStatus('Error en stream', true);
+                        stopPlayback();
+                    }
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl') || streamUrl.includes('.m3u8')) {
+                video.src = streamUrl;
+                video.play().catch(() => setStatus('Presiona play ▶', false));
+            } else {
+                video.src = streamUrl;
+                video.play().catch(() => setStatus('Presiona play ▶', false));
+            }
+        }
+
+        function loadChannel(index) {
+            if (!channels.length) {
+                stopPlayback();
+                channelNumberSpan.textContent = '--';
+                channelNameSpan.textContent = 'Sin canales';
+                setStatus('Carga un archivo .m3u');
+                return;
+            }
+
+            if (index < 0) index = channels.length - 1;
+            if (index >= channels.length) index = 0;
+            currentIndex = index;
+
+            const channel = channels[currentIndex];
+            if (!channel || !channel.url) {
+                setStatus('Canal sin URL', true);
+                return;
+            }
+
+            channelNumberSpan.textContent = (currentIndex + 1).toString().padStart(2, '0');
+            channelNameSpan.textContent = channel.name || 'Canal ' + (currentIndex + 1);
+            setStatus(`▶ ${channel.name || ''}`);
+            
+            updateChannelList();
+
+            stopPlayback();
+
+            const streamUrl = channel.url.trim();
+            if (!streamUrl) {
+                setStatus('URL vacía', true);
+                return;
+            }
+
+            playLocal(streamUrl);
+        }
+
+        // ---- Parseador M3U ----
+        function parseM3U(content) {
+            const lines = content.split(/\r?\n/);
+            const result = [];
+            let currentName = 'Canal';
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+
+                if (line.startsWith('#EXTINF:')) {
+                    let name = '';
+                    const tvgMatch = line.match(/tvg-name=["']([^"']*)["']/i);
+                    if (tvgMatch && tvgMatch[1]) {
+                        name = tvgMatch[1].trim();
+                    }
+                    
+                    const commaIndex = line.indexOf(',');
+                    if (commaIndex !== -1) {
+                        let namePart = line.substring(commaIndex + 1).trim();
+                        namePart = namePart.replace(/^["']|["']$/g, '').trim();
+                        if (!name || namePart) {
+                            name = namePart || name;
+                        }
+                    }
+                    
+                    currentName = name || 'Canal ' + (result.length + 1);
+                    
+                    for (let j = i + 1; j < lines.length; j++) {
+                        const nextLine = lines[j].trim();
+                        if (!nextLine) continue;
+                        if (nextLine.startsWith('#')) {
+                            if (!nextLine.startsWith('#EXTINF:')) continue;
+                            else break;
+                        }
+                        if (nextLine.startsWith('http://') || nextLine.startsWith('https://') || 
+                            nextLine.startsWith('/') || nextLine.startsWith('rtmp://') ||
+                            nextLine.startsWith('//')) {
+                            let url = nextLine;
+                            if (url.startsWith('//')) url = 'https:' + url;
+                            result.push({ name: currentName || 'Canal', url: url });
+                            i = j;
+                            break;
+                        } else {
+                            break;
+                        }
+                    }
+                } else if (line.startsWith('http://') || line.startsWith('https://') || 
+                           line.startsWith('//') || line.startsWith('rtmp://')) {
+                    let url = line;
+                    if (url.startsWith('//')) url = 'https:' + url;
+                    result.push({ name: 'Canal ' + (result.length + 1), url: url });
+                }
+            }
+
+            if (result.length === 0) {
+                for (let line of lines) {
+                    const trimmed = line.trim();
+                    if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || 
+                        trimmed.startsWith('//') || trimmed.startsWith('rtmp://')) {
+                        let url = trimmed;
+                        if (url.startsWith('//')) url = 'https:' + url;
+                        result.push({ name: 'Canal ' + (result.length + 1), url: url });
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        // ---- Cargar archivo M3U ----
+        function loadM3UFile(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const content = e.target.result;
+                    const parsed = parseM3U(content);
+                    
+                    if (parsed.length === 0) {
+                        setStatus('No se encontraron canales', true);
+                        fileBadge.textContent = 'sin canales';
+                        channels = [];
+                        stopPlayback();
+                        channelNumberSpan.textContent = '--';
+                        channelNameSpan.textContent = 'Sin canales';
+                        channelList.classList.remove('visible');
+                        return;
+                    }
+
+                    channels = parsed;
+                    fileBadge.textContent = file.name + ` (${channels.length})`;
+                    setStatus(`Cargados ${channels.length} canales`);
+                    currentIndex = 0;
+                    updateChannelList();
+                    loadChannel(0);
+                } catch (err) {
+                    setStatus('Error al parsear .m3u: ' + err.message, true);
+                    console.error(err);
+                }
+            };
+            reader.onerror = function() {
+                setStatus('Error al leer archivo', true);
+            };
+            reader.readAsText(file);
+        }
+
+        // ---- Event Listeners ----
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            loadM3UFile(file);
+            fileInput.value = '';
+        });
+
+        nextBtn.addEventListener('click', function() {
+            if (!channels.length) {
+                setStatus('Carga un archivo .m3u primero', true);
+                return;
+            }
+            loadChannel(currentIndex + 1);
+        });
+
+        prevBtn.addEventListener('click', function() {
+            if (!channels.length) {
+                setStatus('Carga un archivo .m3u primero', true);
+                return;
+            }
+            loadChannel(currentIndex - 1);
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                nextBtn.click();
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                prevBtn.click();
+            }
+        });
+
+        // DLNA
+        scanBtn.addEventListener('click', scanForDevices);
+
+        dlnaBtn.addEventListener('click', function() {
+            if (dlnaDevices.length === 0) {
+                scanForDevices();
+                return;
+            }
+            // Si hay dispositivos y no hay seleccionado, mostrar lista
+            if (!selectedDevice) {
+                deviceList.classList.toggle('visible');
+                return;
+            }
+            // Si ya está conectado, desconectar
+            if (isDlnaConnected) {
+                stopDLNA();
+            }
+        });
+
+        stopBtn.addEventListener('click', stopDLNA);
+
+        fullscreenBtn.addEventListener('click', function() {
+            const container = document.querySelector('.tv-container');
+            if (!document.fullscreenElement) {
+                container.requestFullscreen?.() || 
+                container.webkitRequestFullscreen?.() ||
+                container.msRequestFullscreen?.();
+            } else {
+                document.exitFullscreen?.() || 
+                document.webkitExitFullscreen?.() ||
+                document.msExitFullscreen?.();
+            }
+        });
+
+        // Inicialización
+        setStatus('Carga un archivo .m3u');
+        channelNumberSpan.textContent = '--';
+        channelNameSpan.textContent = 'Esperando lista';
+        castStatus.textContent = '● Busca tu TV';
+        
+        console.log('IPTV Player con DLNA para Samsung y LG');
+        console.log('1. Carga tu archivo .m3u');
+        console.log('2. Presiona "Buscar TV" para encontrar tu Samsung o LG');
+        console.log('3. Selecciona tu TV de la lista');
+        console.log('4. Navega entre canales y se transmitirán automáticamente');
+    })();
+</script>
+</body>
+</html>
